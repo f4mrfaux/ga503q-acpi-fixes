@@ -29,3 +29,24 @@ Machine: ASUS ROG Zephyrus G15 GA503QR, BIOS 418, kernel 7.3.9 (OGC build),
      test before the override.
 3. Guard trip test: change the stored fingerprint, reboot, and confirm the override is
    disarmed and the system boots on the firmware DSDT.
+
+## Guard redesign (2026-12-22)
+
+The first guard hashed every table into one value, including FACS (live NVS: global lock,
+waking vector). A field test with a variant of it disarmed on its first override boot and
+couldn't say why, then re-tripped on every later boot because the stale fingerprint was
+never retired. Redesign:
+
+- per-component fingerprint (each static table, memmap, DMI); FACS, BGRT and DSDT excluded;
+- `install` requires matching `snapshot`s from at least two different boots;
+- a trip logs the changed components and retires the fingerprint, so it trips once.
+
+Offline test against a fake sysfs tree: refuses with one boot; FACS/BGRT churn ignored;
+installs with two; "unchanged" on the override boot; a changed SSDT is named and disarms;
+no re-trip on the next boot.
+
+## SWAK patch (`--swak`), offline
+
+acpiexec with live 418 tables: firmware `_WAK(4)` → "System Notify on [PWRB] Value 0x02".
+Patched: no notify; `_WAK(3)` unchanged; no new load errors. 3-byte diff (0x146f 04→FF,
+OEM revision, checksum). `--swak --xhc`: 5-byte diff, zero load errors, no PWRB notify.
